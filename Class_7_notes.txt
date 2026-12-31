@@ -1,0 +1,153 @@
+PlusW Technical Class #7 NOTES: (CI/CD and Jenkins)
+
+CI/CD INTRO::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+What is CI/CD?
+CI is continuous Integration (frequent merges by devs, each merge built and tested automatically) [helps find problems earlier in development]
+
+CD is continuous Development [Every passing build is ready to release BUT approving release is manual)
+AND Continuous Deployment (Same as CDev but automatically approving releases) 
+
+The train is: Code -> Commit -> Merge -> Build -> Test -> Release (artifact) -> Deploy
+
+SDLC Steps: Plan, Design, Develop, Test, Deploy, Maintain
+(CI/CD automates the TEST, DEPLOY, and MAINTAIN stages)
+
+Benefits of CI/ CD automation:
+Quicker integration, releases are faster and low risk, automatic testing so quicker bug spotting / feedback, automated deployment using scripts so fewer chances of errors / reproducible and better auditing, and lastly, quicker and easier rollback too because everything is well structured and maintained automatically / scripted / logged.
+
+(Each stage in pipeline must complete successfully for further stages to run)
+
+3 steps: 
+Build: Compile, Initial Error Spotting (compilation / dependency), Artifact creation. (EG: zip or JAR file)
+Test: Automated testing (unit, regression, integration) and report generation
+Deploy: Releasing an artifact then deploying it. Running the app, rolling back and investigating if failed.
+
+
+Popular CI/CD tools:
+- Jenkins. (Pipeline defined in jenkinsfile or web UI, self hosted, good plugin ecosystem)
+- GitHub Actions (pipeline in a YAML in .github/workflows, good cuz tight github integration. Runs in github or self-hosted runner)
+- GitLab 
+
+
+JENKINS INTRO:::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+Written in Java, self hosted, lotsa plugins, (handles build, deploy, testing), OS agnostic (linux, mac, windows), open source
+
+Key terms:
+- Controller: The central "boss" server, for the UI, config, scheduling handling.
+- Agent: A machine / OS / VM that runs builds / jobs for the controller. (Controller itself is also technically an agent thus controller-only pipelines/workflows also possible)
+- Node: Collective term for controller and agents
+- Executor: A "build slot", each with it's own workspace / copy of workspace to allow parallel builds
+- Label: Simple agent identification tag for assigning jobs etc.
+- Jobs / projects: (a task/pipeline jenkins will run)
+- Build (execution of a job)
+- Pipeline (a job whose steps are written as code in a jenkinsfile)
+- Workspace: A folder where a job checks out, builds and executes code.
+- Console Output: Build logs
+- Trigger: Could be manual, a schedule (time based), or a webhook call. Starts a build of a job
+- Checkout: Cloning from github
+
+Jenkins steps usually involve: Trigger -> Checkout -> Build -> Test -> Deploy / Report
+
+In Jenkins, projects can be FREESTYLE or PIPELINE based (pipeline based means a proper jenkinsfile / script based while freestyle is straight through the GUI)
+
+Jenkins has (and often NEEDS) plugins, extra installable functionality. Some examples are:
+
+Jenkins PLUGINS:
+Git, GitHub, Docker Pipeline, Pipeline, Email Extension, Credentials
+
+For code checkouts, cloud repo linkage, container management through pipelines, piplines defined as code, email build / pipeline notifs AND secure credential management respectively
+
+JENKINS INSTALLATION AND SETUP::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+
+## EC2 VM Setup
+HEADS UP!
+A basic t3.micro and 8GB storage is not enough for both jenkins and docker, thus, the EMI I setup has t3.small AND bigger storage (20 GB instead of the usual 8 since I'm doing all 3 tasks together at once)
+
+### Standard setup commands:
+Basic initial env setup:
+$ sudo apt update && sudo apt-get update && sudo apt upgrade -y
+
+Installing Java for Jenkins: (fontconfig needed for GUI)
+$ sudo apt install -y fontconfig openjdk-21-jre
+$ java --version # should work
+
+I then visited “jenkins.io” for installation instructions
+Using this URL:
+https://www.jenkins.io/doc/book/installing/linux/#debianubuntu
+(Jenkins for ubuntu)
+The page above guided me on the below commands:
+
+$ sudo wget -O /etc/apt/keyrings/jenkins-keyring.asc \
+  https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key
+wget is simply a tool to download files through CLI from webpages, -o is to rename the downloaded file and set it's location. The above command downloads the cryptographic signing / hash key (security)
+
+$ echo "deb [signed-by=/etc/apt/keyrings/jenkins-keyring.asc]" \
+  https://pkg.jenkins.io/debian-stable binary/ | sudo tee \
+  /etc/apt/sources.list.d/jenkins.list > /dev/null
+
+(Note, tee is simply a command that echos / outputs values to both the target file AND the terminal / CLI)
+Basically this adds a configuration line to the jenkins.list configuration file to only trust the cryptographic key we just downloaded with wget, AND the jenkins packages hosted location, which is then fed to tee to save to a particular configuration file.
+Lastly > dev/null is just to make tee NOT push it to our CLI
+(You may think why tf we're using tee then, and not just >, it's cuz tee retains sudo privileges, > doesn't when piping commands)
+
+Then
+$ sudo apt update
+$ sudo apt install jenkins -y
+$ jenkins --version
+Note, we NEED to re-reun sudo apt update cuz we just modified an apt config file (etc/apt/sources.list.d/jenkins.list) so it correctly installs jenkins. (refresh package list)
+
+Then, I need to actually run jenkins using systemctl. Major commands below:
+$ sudo systemctl start jenkins 
+$ sudo systemctl stop jenkins 
+$ sudo systemctl restart jenkins 
+$ sudo systemctl enable jenkins # Start automatically at boot
+$ sudo systemctl status jenkins
+
+other useful commands for debugging:
+$ journalctl -u jenkins # for debugging failed service start
+$ sudo ss -tlnp # to check ports
+$ sudo systemctl is-enabled jenkins
+
+
+Next, I ensured my port 8080 was open for traffic since that's where jenkins GUI is.
+Next, I used journalctl command above to get admin password for jenkins (it's in the logs)
+
+OR, I could've also used the command:
+sudo cat /var/lib/jenkins/secrets/initialAdminPassword
+
+I then installed suggested plugins, Then created my Admin User
+
+Next, I had to setup THREE tools: JDK (Java), Git, and Maven:
+
+For JDK (If I want actual building and compilation I need to install the compiler and dev tools too): 
+I went to settings -> tools -> JDK
+$ sudo apt install -y openjdk-21-jdk
+then referenced the JAVA_HOME path. Name was just JDK-21 or whatever I like.
+The path usually is: /usr/lib/jvm/java-21-openjdk-amd64
+
+$ sudo apt install -y git (already automatically installed in this AMI, so don't NEEd to do it)
+THen set it's path in jenkins tool setup page too.
+/usr/bin/git
+
+Can setup maven too in this menu (leave it at install automatically, any name (I gave it my-maven)
+(it is an apache tool, meant to handle open-source build automation and project management. Handles dependencies, builds, tests, and packaging from a single configuration file. (basically build and testing and packaging tool - build-automation tool)
+
+NOW FINALLY READY TO CREAT FIRST JOB!
+
+New Item -> Freestyle project + any name -> Configure (Auto-takes me there, where I setup build-steps) 
+
+Quick bug, had to change node settings, (CONFIGURE MONITORS BUTTON AT NODES MENU IN CONFIG JENKINS SCREEN)  minimum RAM required for an agent (Free Temp Space) was set to 1GB, which our t3.small doesn’t have (it only had 900 or so MB free) thus, I reduced it to 100 MiB from 1 GiB (since further labs may require docker etc. and my build steps are very light, simple echos etc.) CAREFUL, Don’t get confused with free disk space, that’s different, and my t3.small has plenty of it (20GB)
+
+back to it, after configuration is done, 
+Then back to jenkins main menu -> selected my job -> Build Now
+
+Success
+Can view console output, status, changes, etc. (Console Output in job menu)
+We can run multiple builds and see their history, etc. (Build History in main menu)
+Also see workspace files in build menu
+
+CONNECTING JENKINS TO GITHUB::::::::::::::::::::::::::::::::::::::::::::::::::::::::::::
+Details given in DOCX File. In short:
+Setup Git Credentials, Setup Post-Build Actions, Setup Adding and committing to build steps, finally combined all of them to make it work.
